@@ -3,80 +3,98 @@ import glob
 import heapq
 
 
+def read_tokens(path):
+    """Read the whole input file as whitespace-separated byte tokens."""
+    with open(path, "rb") as input_file:
+        return input_file.read().split()
+
+
 def solve_file(path):
-    with open(path, 'rb') as f:
-        toks = f.read().split()
-    n = len(toks)
-    i = 0
-    N = int(toks[i]); i += 1
-    M = int(toks[i]); i += 1
-    Q = int(toks[i]); i += 1
+    """Solve every query in one input file and write its matching .out file."""
+    tokens = read_tokens(path)
+    position = 0
 
-    adj = [[] for _ in range(N)]
-    for _ in range(M):
-        u = int(toks[i]); v = int(toks[i + 1]); w = int(toks[i + 2]); i += 3
-        adj[u].append((v, w))
+    # Graph size and query count.
+    node_count = int(tokens[position]); position += 1
+    edge_count = int(tokens[position]); position += 1
+    query_count = int(tokens[position]); position += 1
 
-    qs = [0] * Q
-    ts = [0] * Q
-    for k in range(Q):
-        qs[k] = int(toks[i]); ts[k] = int(toks[i + 1]); i += 2
+    # Build the adjacency list.
+    adjacency = [[] for _ in range(node_count)]
+    for _ in range(edge_count):
+        source = int(tokens[position])
+        target = int(tokens[position + 1])
+        weight = int(tokens[position + 2])
+        position += 3
+        adjacency[source].append((target, weight))
 
-    by_src = {}
-    for idx in range(Q):
-        s = qs[idx]
-        bucket = by_src.get(s)
-        if bucket is None:
-            by_src[s] = [idx]
-        else:
-            bucket.append(idx)
+    # Read the queries.
+    query_sources = [0] * query_count
+    query_targets = [0] * query_count
+    for query_index in range(query_count):
+        query_sources[query_index] = int(tokens[position])
+        query_targets[query_index] = int(tokens[position + 1])
+        position += 2
 
-    dist = [None] * N
-    ans = [0] * Q
+    # Group query positions by their source node.
+    queries_by_source = {}
+    for query_index, source in enumerate(query_sources):
+        queries_by_source.setdefault(source, []).append(query_index)
+
+    distances = [None] * node_count
+    answers = [0] * query_count
     heappush = heapq.heappush
     heappop = heapq.heappop
 
-    for s, idxs in by_src.items():
-        dist[s] = 0
-        heap = [(0, s)]
-        seen = [s]
-        while heap:
-            d, u = heappop(heap)
-            if d != dist[u]:
-                continue
-            for v, w in adj[u]:
-                nd = d + w
-                dv = dist[v]
-                if dv is None:
-                    dist[v] = nd
-                    seen.append(v)
-                    heappush(heap, (nd, v))
-                elif nd < dv:
-                    dist[v] = nd
-                    heappush(heap, (nd, v))
-        for idx in idxs:
-            t = ts[idx]
-            dt = dist[t]
-            ans[idx] = dt if dt is not None else -1
-        for node in seen:
-            dist[node] = None
+    # Run Dijkstra once for each distinct source.
+    for source, query_indices in queries_by_source.items():
+        distances[source] = 0
+        heap = [(0, source)]
+        visited = [source]
 
-    input_dir = os.environ.get('MAKEFUN_INPUT_DIR', '/input')
-    output_dir = os.environ.get('MAKEFUN_OUTPUT_DIR', '/output')
-    out_name = os.path.splitext(os.path.basename(path))[0] + '.out'
-    out_path = os.path.join(output_dir, out_name)
+        while heap:
+            distance, node = heappop(heap)
+            if distance != distances[node]:
+                continue
+
+            for neighbor, weight in adjacency[node]:
+                candidate = distance + weight
+                old_distance = distances[neighbor]
+
+                if old_distance is None:
+                    distances[neighbor] = candidate
+                    visited.append(neighbor)
+                    heappush(heap, (candidate, neighbor))
+                elif candidate < old_distance:
+                    distances[neighbor] = candidate
+                    heappush(heap, (candidate, neighbor))
+
+        for query_index in query_indices:
+            target = query_targets[query_index]
+            result = distances[target]
+            answers[query_index] = result if result is not None else -1
+
+        # Reset only the nodes touched by this search.
+        for node in visited:
+            distances[node] = None
+
+    input_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
+    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    output_name = os.path.splitext(os.path.basename(path))[0] + ".out"
+    output_path = os.path.join(output_dir, output_name)
+
     os.makedirs(output_dir, exist_ok=True)
-    with open(out_path, 'w') as f:
-        f.write('\n'.join(map(str, ans)))
-        if ans:
-            f.write('\n')
+    with open(output_path, "w") as output_file:
+        output_file.write("\n".join(map(str, answers)))
+        if answers:
+            output_file.write("\n")
 
 
 def main():
-    input_dir = os.environ.get('MAKEFUN_INPUT_DIR', '/input')
-    for path in sorted(glob.glob(os.path.join(input_dir, '*.in'))):
-        solve_file(path)
+    input_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
+    for input_path in sorted(glob.glob(os.path.join(input_dir, "*.in"))):
+        solve_file(input_path)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
