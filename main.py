@@ -36,18 +36,24 @@ def solve(in_path, out_path):
         w = next(it)
         adj[u].append((v, w))
 
+    answers = [0] * q
+
     # Group queries by source, keeping the original output position.
+    # A query with s == t is answered 0 straight away, with no search, and is
+    # not added to the grouping, so a source whose queries are all self-queries
+    # triggers no Dijkstra run at all.
     by_source = {}
     for qi in range(q):
         s = next(it)
         t = next(it)
+        if s == t:
+            answers[qi] = 0
+            continue
         lst = by_source.get(s)
         if lst is None:
             by_source[s] = [(qi, t)]
         else:
             lst.append((qi, t))
-
-    answers = [0] * q
 
     # One distance array reused across every Dijkstra run.
     dist = [INF] * n
@@ -60,15 +66,45 @@ def solve(in_path, out_path):
         pop = heappop
         d_get = dist
 
+        # Early exit support: stop as soon as every queried target of this
+        # source is final.  `pending` holds the targets not yet popped, and
+        # `limit` caches max(d_get[t] for t in pending) -- the worst distance
+        # still worth looking at.  A popped distance above `limit` cannot
+        # improve any pending target (heap pops are non-decreasing and weights
+        # are non-negative), so the loop can break and the answers be read from
+        # the distance array.  `dirty` marks `limit` as stale; it only goes
+        # stale when the target currently holding the maximum changes, so the
+        # recompute is rare.
+        pending = {t for _, t in queries}
+        limit = INF
+        dirty = False
+
         while heap:
             d, u = pop(heap)
             if d > d_get[u]:  # stale entry
                 continue
+            if pending:
+                if dirty:
+                    limit = max(d_get[t] for t in pending)
+                    dirty = False
+                if d > limit:
+                    break  # no pending target can improve any more
+            else:
+                break  # every target already final
+            if u in pending:
+                pending.discard(u)
+                if d_get[u] == limit:
+                    dirty = True
+                if not pending:
+                    break
             for v, w in adj[u]:
                 nd = d + w
-                if nd < d_get[v]:
-                    if d_get[v] == INF:
+                cur = d_get[v]
+                if nd < cur:
+                    if cur == INF:
                         touched.append(v)
+                    if cur == limit:
+                        dirty = True
                     d_get[v] = nd
                     push(heap, (nd, v))
 
